@@ -67,5 +67,6 @@ npm test
 
 ## Ground rules
 
-- Each person's logs stay on their own computer. Never commit them: they can contain private messages, passwords and browsing history. `.gitignore` already skips the usual log and data files.
+- The full logs stay on each person's own computer. Only the daily totals are uploaded.
+- Never commit logs or totals. This repo is public, and logs can contain private messages and browsing history. `.gitignore` already skips the usual log and data files.
 - Keep API keys in `.env`, which is also ignored.
