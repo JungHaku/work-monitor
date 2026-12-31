@@ -17,7 +17,7 @@ Status: the daily totals script and the webapp work. The webapp isn't online yet
 git clone https://github.com/JungHaku/work-monitor.git
 ```
 
-The repo is private, so sign in with the GitHub account that was invited. If the command won't let you sign in, use [GitHub Desktop](https://desktop.github.com/) instead.
+Anyone can download it. To push changes, sign in with the GitHub account that was invited.
 
 ## Daily totals
 
