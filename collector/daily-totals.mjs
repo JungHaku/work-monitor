@@ -2,17 +2,22 @@
 //
 //   node collector/daily-totals.mjs              today
 //   node collector/daily-totals.mjs 2026-12-31   a past day
+//   node collector/daily-totals.mjs --upload     send today and any unsent days to the webapp
 //
-// Saves data/<date>.json, which git ignores. Nothing is uploaded.
+// Saves data/<date>.json, which git ignores. Nothing is uploaded without --upload.
 // ActivityWatch returns window titles and full web addresses with every event.
 // Only app names, site names and seconds may leave summarize().
 
-import { mkdir, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { mkdir, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { parseArgs } from 'node:util';
 
 const API = `${process.env.ACTIVITYWATCH_URL ?? 'http://127.0.0.1:5600'}/api/0`;
 const DATA_DIR = join(import.meta.dirname, '..', 'data');
+const CONFIG_FILE = join(import.meta.dirname, '..', '.env.collector');
+const CATCH_UP_DAYS = 7;
 const LOCK_SCREENS = new Set(['loginwindow', 'ScreenSaverEngine', 'LockApp']);
 // Browsers that run Chrome's extension, so their tabs are logged as "chrome".
 const CHROME_FORKS = /^(chromium|arc|dia|vivaldi|opera|thorium|helium)\b/i;
@@ -41,6 +46,11 @@ export function currentDate(now, startOfDay) {
   const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (beforeStart ? 1 : 0));
   const pad = (n) => String(n).padStart(2, '0');
   return `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`;
+}
+
+export function shiftDate(date, days) {
+  const [year, month, day] = date.split('-').map(Number);
+  return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10);
 }
 
 function toSpan(event) {
@@ -199,25 +209,78 @@ function isRealDate(text) {
   return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(`${text}T`);
 }
 
-async function main() {
-  // Same day boundary as ActivityWatch's own dashboard, so the numbers can be compared.
-  const { startOfDay = '04:00' } = await request('/settings');
-  const date = process.argv[2] ?? currentDate(new Date(), startOfDay);
-  if (!isRealDate(date)) throw new Error(`"${date}" isn't a date like 2026-12-31.`);
-
+async function totalsFor(date, startOfDay) {
   const range = dayRange(date, startOfDay);
-  const totals = {
+  return {
     date,
     start: range.start.toISOString(),
     end: range.end.toISOString(),
     ...summarize({ ...(await readDay(range)), ...range }),
   };
+}
 
+const fileFor = (date) => join(DATA_DIR, `${date}.json`);
+
+async function save(totals) {
   await mkdir(DATA_DIR, { recursive: true });
-  const file = join(DATA_DIR, `${date}.json`);
-  await writeFile(file, `${JSON.stringify(totals, null, 2)}\n`);
+  await writeFile(fileFor(totals.date), `${JSON.stringify(totals, null, 2)}\n`);
+}
+
+async function upload(totals) {
+  const { WORK_MONITOR_URL: site, WORK_MONITOR_KEY: key } = process.env;
+  if (!site || !key) throw new Error('Set WORK_MONITOR_URL and WORK_MONITOR_KEY in .env.collector first.');
+  const response = await fetch(new URL('/api/days', site), {
+    method: 'PUT',
+    headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(totals),
+  });
+  if (!response.ok) throw new Error(`The webapp refused the upload (${response.status}).`);
+}
+
+// A day's file is final once it was saved after the day ended. It's only saved
+// after its upload worked, so days missed while offline are sent next time.
+async function isFinal(date, startOfDay) {
+  const saved = await stat(fileFor(date)).catch(() => null);
+  return saved !== null && saved.mtime >= dayRange(date, startOfDay).end;
+}
+
+async function uploadRecent(today, startOfDay) {
+  const dates = Array.from({ length: CATCH_UP_DAYS + 1 }, (_, back) => shiftDate(today, -back));
+  for (const date of dates.reverse()) {
+    if (date !== today && (await isFinal(date, startOfDay))) continue;
+    const totals = await totalsFor(date, startOfDay);
+    if (totals.activeSeconds > 0) {
+      await upload(totals);
+      console.log(`Uploaded ${date}: ${formatDuration(totals.activeSeconds)} active`);
+    }
+    await save(totals);
+  }
+}
+
+async function main() {
+  const { values, positionals } = parseArgs({
+    options: { upload: { type: 'boolean' } },
+    allowPositionals: true,
+  });
+  // Same day boundary as ActivityWatch's own dashboard, so the numbers can be compared.
+  const { startOfDay = '04:00' } = await request('/settings');
+  const today = currentDate(new Date(), startOfDay);
+
+  if (values.upload) {
+    if (existsSync(CONFIG_FILE)) process.loadEnvFile(CONFIG_FILE);
+    await uploadRecent(today, startOfDay);
+    return;
+  }
+
+  const date = positionals[0] ?? today;
+  if (!isRealDate(date)) throw new Error(`"${date}" isn't a date like 2026-12-31.`);
+  const totals = await totalsFor(date, startOfDay);
   printTotals(totals);
-  console.log(`\nSaved to ${file}`);
+  // Don't touch the saved file of a past day: uploads use it to track what was sent.
+  if (date === today) {
+    await save(totals);
+    console.log(`\nSaved to ${fileFor(date)}`);
+  }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

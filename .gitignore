@@ -26,3 +26,9 @@ build/
 
 # macOS
 .DS_Store
+
+# Next.js and Vercel
+.next/
+next-env.d.ts
+*.tsbuildinfo
+.vercel
