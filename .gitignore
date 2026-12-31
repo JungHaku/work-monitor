@@ -1,0 +1,28 @@
+# Captured activity (private, never commit)
+logs/
+data/
+captures/
+screenshots/
+*.log
+*.jsonl
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+*.sqlite-*
+*.sqlite3-*
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Dependencies and builds
+node_modules/
+.venv/
+__pycache__/
+dist/
+build/
+
+# macOS
+.DS_Store
