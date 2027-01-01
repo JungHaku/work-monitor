@@ -74,6 +74,10 @@ export async function getJournal(person: Person, date: string): Promise<string |
   return entry;
 }
 
+export async function saveJournal(person: Person, date: string, entry: string): Promise<void> {
+  await write(`journals:${person}`, date, entry);
+}
+
 export async function saveDay(person: Person, totals: Totals): Promise<void> {
   await write(`days:${person}`, totals.date, JSON.stringify(totals));
 }

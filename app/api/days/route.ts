@@ -1,4 +1,4 @@
-import { personForKey } from '@/lib/session';
+import { bearerKey, personForKey } from '@/lib/session';
 import { saveDay } from '@/lib/store';
 import { parseTotals } from '@/lib/totals';
 
@@ -7,8 +7,7 @@ const MAX_LENGTH = 500_000;
 const refuse = (status: number, error: string) => Response.json({ error }, { status });
 
 export async function PUT(request: Request) {
-  const key = request.headers.get('authorization')?.replace(/^Bearer /, '') ?? '';
-  const person = personForKey(key);
+  const person = personForKey(bearerKey(request));
   if (!person) return refuse(401, 'Wrong upload key.');
 
   const text = await request.text();

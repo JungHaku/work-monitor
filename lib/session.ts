@@ -38,6 +38,15 @@ export function isSession(value: string | undefined, now = Date.now()): boolean 
   return Boolean(signature) && Number(expires) > now && isSame(signature, sign(expires));
 }
 
+/** Lets the journal writer read both people's totals and save entries, nothing else. */
+export function isJournalKey(key: string): boolean {
+  return process.env.JOURNAL_KEY !== undefined && isSame(key, secret('JOURNAL_KEY', 32));
+}
+
+export function bearerKey(request: Request): string {
+  return request.headers.get('authorization')?.replace(/^Bearer /, '') ?? '';
+}
+
 /** Each person has their own upload key, so nobody can write to the other's page. */
 export function personForKey(key: string): Person | null {
   return (

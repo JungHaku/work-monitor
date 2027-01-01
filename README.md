@@ -2,7 +2,7 @@
 
 A tool that logs our own computer use so we can keep track of our work and productivity.
 
-Status: the daily totals script and the webapp work. The webapp isn't online yet, and journal entries aren't written yet.
+Status: the daily totals script, the webapp and the journal work.
 
 ## Set up your computer
 
@@ -58,6 +58,18 @@ WORK_MONITOR_KEY=your-upload-key
 ```
 
 Then run `node collector/daily-totals.mjs --upload`. It sends today's totals, plus any of the last 7 days that weren't sent after they ended. Each key can only write to its owner's page.
+
+To do this every 15 minutes on a Mac, at low priority:
+
+```bash
+sh collector/install-mac.sh
+```
+
+Run it again after updating the script. Add `--remove` to turn it off.
+
+## Journal
+
+Every day at 10am California time, Claude writes an entry for the day before on each page. It only sees the daily totals. `journal/journal.mjs` is how it reads them and saves the entries.
 
 ## Tests
 
