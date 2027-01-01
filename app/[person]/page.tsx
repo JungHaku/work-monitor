@@ -4,9 +4,11 @@ import { notFound } from 'next/navigation';
 import { requireSession } from '@/lib/auth';
 import { formatAgo, formatDate, formatDuration, shiftDate } from '@/lib/format';
 import { isPerson, type Person } from '@/lib/people';
-import { getDays, getEntry, getHealth, listDates } from '@/lib/store';
+import { getAdvice, getDays, getEntry, getHealth, listDates } from '@/lib/store';
 import type { Item, Totals } from '@/lib/totals';
 import { Header } from '../header';
+import { AdviceSection } from './advice';
+import { ClaudeAndYouTube } from './claude-and-youtube';
 import { SummarizeButton } from './summarize-button';
 import { TimelineSection } from './timeline';
 
@@ -52,7 +54,12 @@ async function Day({ person, date, dates }: { person: Person; date: string; date
   // Show the latest two weeks, or the two weeks up to an older day.
   const last = date > shiftDate(latest, -RECENT_DAYS) ? latest : date;
   const recent = Array.from({ length: RECENT_DAYS }, (_, i) => shiftDate(last, i - RECENT_DAYS + 1));
-  const [days, entry, health] = await Promise.all([getDays(person, recent), getEntry(person, date), getHealth()]);
+  const [days, entry, advice, health] = await Promise.all([
+    getDays(person, recent),
+    getEntry(person, date),
+    getAdvice(person, date),
+    getHealth(),
+  ]);
   const totals = days[recent.indexOf(date)];
   if (!totals) notFound();
 
@@ -82,7 +89,9 @@ async function Day({ person, date, dates }: { person: Person; date: string; date
         )}
       </section>
 
+      {advice && <AdviceSection advice={advice} />}
       {totals.timeline && <TimelineSection person={person} timeline={totals.timeline} />}
+      <ClaudeAndYouTube claude={totals.claude} youtube={totals.youtube} />
 
       <div className="lists">
         <BarList title="Apps" items={totals.apps} total={totals.activeSeconds} empty="No apps recorded." />

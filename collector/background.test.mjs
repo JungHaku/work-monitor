@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { isSummaryDue, journalDates } from './background.mjs';
+import { isAdviceDue, isSummaryDue, journalDates } from './background.mjs';
 
 const MINUTE = 60_000;
 
@@ -17,6 +17,18 @@ test('a new day is summarized after its first 10 active minutes', () => {
   assert.equal(isSummaryDue({ date: '2026-12-31', activeSeconds: 600 }, last, 1), true);
   assert.equal(isSummaryDue({ date: '2026-12-31', activeSeconds: 599 }, last, 1), false);
   assert.equal(isSummaryDue({ date: '2026-12-31', activeSeconds: 600 }, undefined, 1), true);
+});
+
+test('advice comes every 3 hours, if there is something new to go on', () => {
+  const HOUR = 60 * MINUTE;
+  const last = { date: '2026-12-31', activeSeconds: 3000, prompts: 40, at: 0 };
+  const day = (activeSeconds, prompts, date = '2026-12-31') => ({ date, activeSeconds, prompts });
+  assert.equal(isAdviceDue(day(4200, 40), last, 3 * HOUR), true);
+  assert.equal(isAdviceDue(day(3000, 50), last, 3 * HOUR), true);
+  assert.equal(isAdviceDue(day(4199, 49), last, 9 * HOUR), false);
+  assert.equal(isAdviceDue(day(9000, 90), last, 3 * HOUR - 1), false);
+  assert.equal(isAdviceDue(day(1200, 0, '2027-01-01'), last, 9 * HOUR), true);
+  assert.equal(isAdviceDue(day(1200, 0), undefined, 0), true);
 });
 
 test('finished entries start at 10am California time, in winter and summer', () => {

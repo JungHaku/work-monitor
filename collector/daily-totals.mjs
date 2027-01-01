@@ -2,9 +2,8 @@
 //
 //   node collector/daily-totals.mjs              today
 //   node collector/daily-totals.mjs 2026-12-31   a past day
-//   node collector/daily-totals.mjs --upload     send today and any unsent days to the webapp
 //
-// Saves data/<date>.json, which git ignores. Nothing is uploaded without --upload.
+// Saves data/<date>.json, which git ignores. This doesn't upload anything; background.mjs does.
 // ActivityWatch returns window titles and full web addresses with every event.
 // Only app names, site names, seconds and the clock times of active stretches
 // may leave summarize().
@@ -13,13 +12,12 @@ import { existsSync } from 'node:fs';
 import { mkdir, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { parseArgs } from 'node:util';
 import { sendToWebapp } from './webapp.mjs';
 
 const API = `${process.env.ACTIVITYWATCH_URL ?? 'http://127.0.0.1:5600'}/api/0`;
 export const DATA_DIR = join(import.meta.dirname, '..', 'data');
 const CONFIG_FILE = join(import.meta.dirname, '..', '.env.collector');
-const CATCH_UP_DAYS = 7;
+export const CATCH_UP_DAYS = 7;
 const LONGEST_PAUSE = 5 * 60_000; // a longer one ends an active stretch
 const SHORTEST_STRETCH = 30; // seconds
 const LOCK_SCREENS = new Set(['loginwindow', 'ScreenSaverEngine', 'LockApp']);
@@ -183,7 +181,7 @@ async function request(path, body) {
   return response.json();
 }
 
-async function readDay({ start, end }) {
+async function openLogs({ start, end }) {
   // Logs synced from another computer belong to that computer's own totals.
   const buckets = Object.entries(await request('/buckets/'))
     .map(([id, bucket]) => ({ id, type: bucket.type, hostname: bucket.hostname }))
@@ -196,6 +194,11 @@ async function readDay({ start, end }) {
     return events;
   };
   const load = (id) => `flood(query_bucket(${JSON.stringify(id)}))`;
+  return { ofType, query, load };
+}
+
+async function readDay(range) {
+  const { ofType, query, load } = await openLogs(range);
 
   // A Mac can change its network name, which starts a new pair of logs, so read them all.
   const windowLogs = ofType('currentwindow');
@@ -228,6 +231,32 @@ export function formatDuration(seconds) {
   if (seconds < 60) return `${seconds}s`;
   const minutes = Math.round(seconds / 60);
   return minutes < 60 ? `${minutes}m` : `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+}
+
+/**
+ * YouTube videos by how long they were in front. Unlike active time, this counts
+ * time without touching the computer, because that's how people watch.
+ * Titles stay on this computer: this never goes into a day's totals.
+ */
+export async function readVideos(range) {
+  const { ofType, query, load } = await openLogs(range);
+  const pattern = JSON.stringify('youtube[.]com/(watch|shorts/)');
+  const logs = ofType('currentwindow').map(({ id }) => query([`RETURN = filter_keyvals_regex(${load(id)}, "url", ${pattern});`]));
+  const videos = new Map();
+  for (const { data, duration } of (await Promise.all(logs)).flat()) {
+    const url = URL.parse(data.url);
+    const id = url?.searchParams.get('v') ?? url?.pathname.match(/^\/shorts\/([\w-]+)/)?.[1];
+    if (!id || data.incognito) continue;
+    const video = videos.get(id) ?? { title: '', seconds: 0 };
+    video.seconds += duration;
+    // "(3) A title - YouTube - Google Chrome". The title is just "YouTube" while it loads.
+    video.title = data.title.match(/^(?:\(\d+\) )?(.+?) - YouTube\b/)?.[1] ?? video.title;
+    videos.set(id, video);
+  }
+  return [...videos.values()]
+    .map(({ title, seconds }) => ({ title: title || 'Untitled video', seconds: Math.round(seconds) }))
+    .filter(({ seconds }) => seconds > 0)
+    .sort((a, b) => b.seconds - a.seconds);
 }
 
 function printTotals(totals) {
@@ -272,7 +301,7 @@ async function isFinal(date, startOfDay) {
 }
 
 // Same day boundary as ActivityWatch's own dashboard, so the numbers can be compared.
-async function readStartOfDay() {
+export async function readStartOfDay() {
   const { startOfDay = '04:00' } = await request('/settings');
   return startOfDay;
 }
@@ -284,19 +313,26 @@ export function loadConfig() {
 /**
  * Sends today and any of the last 7 days not sent since they ended. Returns
  * what was sent as [{ person, totals }], and today's on its own (null if empty).
+ * addCounts puts the day's Claude and YouTube counts in.
  */
-export async function uploadRecent() {
+export async function uploadRecent(addCounts) {
   const startOfDay = await readStartOfDay();
   const today = currentDate(new Date(), startOfDay);
   const dates = Array.from({ length: CATCH_UP_DAYS + 1 }, (_, back) => shiftDate(today, -back));
   const uploaded = [];
   for (const date of dates.reverse()) {
     if (date !== today && (await isFinal(date, startOfDay))) continue;
-    const totals = await totalsFor(date, startOfDay);
+    const totals = await addCounts(await totalsFor(date, startOfDay));
     if (totals.activeSeconds > 0) uploaded.push({ person: (await sendToWebapp('/api/days', totals)).person, totals });
     await save(totals);
   }
   return { uploaded, today: uploaded.find(({ totals }) => totals.date === today) ?? null };
+}
+
+/** When ActivityWatch was first used on this computer. */
+export async function trackedSince() {
+  const buckets = Object.values(await request('/buckets/')).filter((bucket) => bucket.type === 'currentwindow');
+  return Math.min(...buckets.map((bucket) => Date.parse(bucket.created)));
 }
 
 /** True if both of ActivityWatch's watchers wrote something in the last 10 minutes. */
@@ -308,22 +344,9 @@ export async function isRecording(now = Date.now()) {
 }
 
 async function main() {
-  const { values, positionals } = parseArgs({
-    options: { upload: { type: 'boolean' } },
-    allowPositionals: true,
-  });
-  if (values.upload) {
-    loadConfig();
-    const { uploaded } = await uploadRecent();
-    for (const { totals } of uploaded) {
-      console.log(`Uploaded ${totals.date}: ${formatDuration(totals.activeSeconds)} active`);
-    }
-    return;
-  }
-
   const startOfDay = await readStartOfDay();
   const today = currentDate(new Date(), startOfDay);
-  const date = positionals[0] ?? today;
+  const date = process.argv[2] ?? today;
   if (!isRealDate(date)) throw new Error(`"${date}" isn't a date like 2026-12-31.`);
   const totals = await totalsFor(date, startOfDay);
   printTotals(totals);

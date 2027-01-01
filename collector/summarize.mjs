@@ -7,14 +7,15 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { CLAUDE_HELP, claudeState, writeEntry } from './claude.mjs';
-import { loadConfig, uploadRecent } from './daily-totals.mjs';
+import { loadConfig } from './daily-totals.mjs';
+import { uploadAll } from './details.mjs';
 import { updateState } from './state.mjs';
 import { sendToWebapp } from './webapp.mjs';
 
 async function main() {
   loadConfig();
   const link = process.argv[2] && new URL(process.argv[2]);
-  const { today } = await uploadRecent();
+  const { today } = await uploadAll();
   if (!today) throw new Error('Nothing is recorded for today yet.');
 
   const { person, totals } = today;

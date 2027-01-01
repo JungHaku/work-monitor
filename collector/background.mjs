@@ -1,26 +1,31 @@
 // Everything that happens by itself. install-mac.sh runs this every 5 minutes:
 //
-//   1. send the latest totals
+//   1. collect what's new and send the latest totals
 //   2. have Claude rewrite today's summary, if enough has changed
 //   3. from 10am California time, write the finished entries for past days
 //      (only on the computer that has .env.journal)
-//   4. tell the webapp's Status page how it went
+//   4. have Claude suggest how to spend the time better, every few hours
+//   5. tell the webapp's Status page how it went
 //
-// Each run takes a fraction of a second, plus about 3 seconds when Claude writes.
+// Each run takes a fraction of a second, plus a few seconds of waiting when Claude writes.
 
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
+import { writeAdvice } from './advice.mjs';
 import { claudeState, writeEntry } from './claude.mjs';
-import { isRecording, loadConfig, NotRecordingError, shiftDate, uploadRecent } from './daily-totals.mjs';
+import { isRecording, loadConfig, NotRecordingError, shiftDate } from './daily-totals.mjs';
+import { uploadAll } from './details.mjs';
 import { readState, updateState } from './state.mjs';
 import { sendToWebapp } from './webapp.mjs';
 
 const MINUTE = 60_000;
 const SUMMARY_EVERY = 30 * MINUTE;
 const SUMMARY_NEEDS = 10 * 60; // new active seconds
+const ADVICE_EVERY = 3 * 60 * MINUTE;
+const ADVICE_NEEDS = { activeSeconds: 20 * 60, prompts: 10 }; // either one
 const CHECK_AGAIN = 60 * MINUTE;
 const RETRY_CLAUDE_AFTER = 30 * MINUTE;
 const JOURNAL_HOUR = 10;
@@ -31,6 +36,13 @@ export function isSummaryDue({ date, activeSeconds }, last, now) {
   const isNewDay = last?.date !== date;
   const newSeconds = activeSeconds - (isNewDay ? 0 : last.activeSeconds);
   return newSeconds >= SUMMARY_NEEDS && (isNewDay || now - last.at >= SUMMARY_EVERY);
+}
+
+/** today: { date, activeSeconds, prompts } */
+export function isAdviceDue(today, last, now) {
+  const isNewDay = last?.date !== today.date;
+  const isEnough = Object.entries(ADVICE_NEEDS).some(([name, needed]) => today[name] - (isNewDay ? 0 : last[name]) >= needed);
+  return isEnough && (!last || now - last.at >= ADVICE_EVERY);
 }
 
 /** The days to write finished entries for, or none before 10am California time. */
@@ -64,7 +76,7 @@ async function writeJournal(dates) {
 }
 
 // Claude's part never stops the uploads. Returns what the Status page should say about it.
-async function runClaude(today, now) {
+async function runClaude(today, days, now) {
   const state = await readState();
   const isWorking = state.claude === 'ready' && now - state.claudeCheckedAt < CHECK_AGAIN;
   const claude = isWorking ? 'ready' : await claudeState();
@@ -86,6 +98,15 @@ async function runClaude(today, now) {
       await writeJournal(dates);
       await updateState({ journalCheckedAt: now });
     }
+    if (today) {
+      const { date, activeSeconds } = today.totals;
+      const latest = { date, activeSeconds, prompts: days.at(-1).claude.prompts.length };
+      if (isAdviceDue(latest, state.advice, now)) {
+        const advice = await writeAdvice(days);
+        if (advice) await sendToWebapp('/api/advice', { date, ...advice });
+        await updateState({ advice: { ...latest, at: now } });
+      }
+    }
     if (state.claudeFailedAt) await updateState({ claudeFailedAt: undefined });
     return 'ready';
   } catch (error) {
@@ -104,14 +125,15 @@ async function main() {
   loadConfig();
   const now = Date.now();
   let today = null;
+  let days = [];
   let recording = false;
   try {
-    ({ today } = await uploadRecent());
+    ({ today, days } = await uploadAll());
     recording = await checkRecording();
   } catch (error) {
     if (!(error instanceof NotRecordingError)) throw error;
   }
-  const claude = await runClaude(today, now);
+  const claude = await runClaude(today, days, now);
   await sendToWebapp('/api/status', { recording, startsAtLogin: startsAtLogin(), claude });
 }
 

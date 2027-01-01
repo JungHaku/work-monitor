@@ -2,7 +2,7 @@
 # Sets up everything that happens by itself on a Mac:
 #   - ActivityWatch starts at login
 #   - background.mjs runs every 5 minutes, at low priority
-#   - the Summarize Today app, which the webapp's button opens
+#   - the Summarize Today app, which the webapp's buttons open
 # Run it again after updating the scripts or .env.collector.
 #
 #   sh collector/install-mac.sh            turn it on
@@ -63,7 +63,7 @@ CLAUDE=$(command -v claude || true)
 SEARCH="$(dirname "$NODE"):${CLAUDE:+$(dirname "$CLAUDE"):}$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
 
 mkdir -p "$COPY/collector" "$COPY/journal" "$AGENTS" "$HOME/Applications"
-for file in background claude daily-totals state summarize webapp; do
+for file in advice background claude claude-log daily-totals details private show-details state summarize webapp; do
   cp "collector/$file.mjs" "$COPY/collector/"
 done
 cp journal/journal.mjs "$COPY/journal/"
@@ -90,10 +90,13 @@ start work-monitor.upload <<JOB
 JOB
 echo "Your page updates every 5 minutes. Problems go to $LOG"
 
-cat > "$COPY/summarize.sh" <<RUNNER
+rm -f "$COPY/summarize.sh" # its name before it could run more than one script
+cat > "$COPY/run.sh" <<RUNNER
 export PATH="$SEARCH"
 cd "$COPY"
-exec node collector/summarize.mjs "\$@"
+script=\$1
+shift
+exec node "collector/\$script.mjs" "\$@"
 RUNNER
 
 rm -rf "$APP"

@@ -201,6 +201,50 @@ span.day-link {
   margin-top: 0.75rem;
 }
 
+.advice li {
+  max-width: 65ch;
+}
+
+.advice li + li {
+  margin-top: 0.875rem;
+}
+
+.advice b {
+  font-weight: 600;
+}
+
+.advice span {
+  display: block;
+  color: var(--muted);
+}
+
+.worked-on {
+  margin-top: 1.25rem;
+}
+
+.counts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+  gap: 1.25rem 1rem;
+  margin: 0 0 1rem;
+}
+
+.counts dt {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.counts dd {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.counts + p {
+  font-size: 0.875rem;
+}
+
 .strip {
   position: relative;
   height: 1.75rem;

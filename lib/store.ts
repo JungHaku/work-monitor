@@ -1,12 +1,13 @@
 import 'server-only';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import type { Advice } from './advice.ts';
 import { PEOPLE, type Person } from './people.ts';
 import type { Health } from './status.ts';
 import type { Totals } from './totals.ts';
 
-// On Vercel, everything is kept in Redis: one hash of days and one of journal
-// entries per person, keyed by date, plus one of each computer's status. Without a database (on your own computer),
+// On Vercel, everything is kept in Redis: one hash of days, one of journal
+// entries and one of advice per person, keyed by date, plus one of each computer's status. Without a database (on your own computer),
 // the same shape is kept in data/webapp/, which git ignores.
 
 const REDIS_URL = process.env.KV_REST_API_URL ?? process.env.UPSTASH_REDIS_REST_URL;
@@ -18,7 +19,7 @@ export type Entry = {
   isFinal: boolean; // written after the day ended
 };
 
-type Hash = `${'days' | 'entries'}:${Person}` | 'status';
+type Hash = `${'days' | 'entries' | 'advice'}:${Person}` | 'status';
 
 async function redis<T>(...command: string[]): Promise<T> {
   const response = await fetch(REDIS_URL!, {
@@ -83,6 +84,15 @@ export async function getEntry(person: Person, date: string): Promise<Entry | nu
 
 export async function saveEntry(person: Person, date: string, entry: Entry): Promise<void> {
   await write(`entries:${person}`, date, JSON.stringify(entry));
+}
+
+export async function getAdvice(person: Person, date: string): Promise<Advice | null> {
+  const [value] = await read(`advice:${person}`, [date]);
+  return value ? JSON.parse(value) : null;
+}
+
+export async function saveAdvice(person: Person, advice: Advice): Promise<void> {
+  await write(`advice:${person}`, advice.date, JSON.stringify(advice));
 }
 
 export async function getHealth(): Promise<Record<Person, Health | null>> {

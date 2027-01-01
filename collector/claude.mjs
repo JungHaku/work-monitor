@@ -1,7 +1,5 @@
-// Has Claude write a journal entry from one day's totals.
-//
-// Claude runs on this computer with its owner's Claude subscription and only gets
-// the time per app and site. It has no tools.
+// Runs Claude on this computer, with its owner's Claude subscription and no tools,
+// and has it write a journal entry from one day's time per app and site.
 
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -90,22 +88,23 @@ export const CLAUDE_HELP = {
   'api-billing': 'Claude is signed in without a subscription. Open Terminal and run: claude auth login',
 };
 
-async function askClaude(totals, isFinal) {
-  const options = ['--safe-mode', '--tools', '', '--no-session-persistence', '--model', MODEL];
+/** Has Claude answer input by following instructions. extra: more command line options. */
+export async function askClaude(instructions, input, extra = []) {
+  const options = ['--safe-mode', '--tools', '', '--no-session-persistence', '--model', MODEL, ...extra];
   try {
-    return await claude(['--print', ...options, '--system-prompt', INSTRUCTIONS], describeTotals(totals, isFinal));
+    return await claude(['--print', ...options, '--system-prompt', instructions], input);
   } catch (error) {
     const reason = error.killed ? 'It took too long.' : (error.stdout || error.stderr || '').trim().slice(0, 300);
-    throw new Error(`Claude couldn't write the summary. ${reason}`);
+    throw new Error(`Claude couldn't write it. ${reason}`);
   }
 }
 
 /** isFinal: the day is over, so the entry covers all of it. */
 export async function writeEntry(totals, isFinal = false) {
   try {
-    return buildEntry(totals, await askClaude(totals, isFinal), isFinal);
+    return buildEntry(totals, await askClaude(INSTRUCTIONS, describeTotals(totals, isFinal)), isFinal);
   } catch (error) {
     if (!(error instanceof FormatError)) throw error;
-    return buildEntry(totals, await askClaude(totals, isFinal), isFinal);
+    return buildEntry(totals, await askClaude(INSTRUCTIONS, describeTotals(totals, isFinal)), isFinal);
   }
 }
