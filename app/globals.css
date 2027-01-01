@@ -74,6 +74,11 @@ button.quiet:hover {
   color: var(--text);
 }
 
+button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
 .muted {
   color: var(--muted);
 }
@@ -163,11 +168,33 @@ span.day-link {
   letter-spacing: 0;
 }
 
-.journal p {
+.journal-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  margin-bottom: 0.75rem;
+}
+
+.journal-heading h3 {
+  margin: 0;
+}
+
+.journal-heading button {
+  padding: 0.375rem 0.75rem;
+  font-size: 0.875rem;
+}
+
+.journal-heading p {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.journal > p {
   max-width: 65ch;
 }
 
-.journal p + p {
+.journal > p + p {
   margin-top: 0.75rem;
 }
 

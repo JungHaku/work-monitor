@@ -2,7 +2,7 @@
 
 A tool that logs our own computer use so we can keep track of our work and productivity.
 
-Status: the daily totals script, the webapp and the journal work.
+Status: the daily totals script, the webapp, the journal and the "Summarize today" button work on a Mac. Windows isn't tested yet.
 
 ## Set up your computer
 
@@ -65,11 +65,36 @@ To do this every 15 minutes on a Mac, at low priority:
 sh collector/install-mac.sh
 ```
 
-Run it again after updating the script. Add `--remove` to turn it off.
+This also installs the app for the "Summarize today" button below. Run it again after updating the scripts. Add `--remove` to turn both off.
+
+## Summarize today
+
+The "Summarize today" button on your page sends your latest totals, then has Claude write today's entry from them. Claude runs on your own computer with your own Claude subscription. It only gets app names, site names and time.
+
+On a Mac:
+
+1. Set up uploading, above, including `sh collector/install-mac.sh`.
+2. Install [Claude Code](https://claude.com/claude-code), then sign in with your Claude subscription:
+
+```bash
+claude auth login
+```
+
+3. Press the button on your page. The first time, your browser asks to open Summarize Today. Allow it.
+
+You can also open Summarize Today from Spotlight, or drag it to the Dock from the Applications folder inside your home folder.
+
+On Windows the button doesn't work yet. After the same sign-in, run this instead (not tested on Windows yet):
+
+```bash
+node collector/summarize.mjs
+```
+
+The button only works on the computer that page belongs to.
 
 ## Journal
 
-Every day at 10am California time, Claude writes an entry for the day before on each page. It only sees the daily totals. `journal/journal.mjs` is how it reads them and saves the entries.
+Every day at 10am California time, Claude writes an entry for the day before on each page. It replaces anything "Summarize today" wrote for that day. It only sees the daily totals. `journal/journal.mjs` is how it reads them and saves the entries.
 
 ## Tests
 

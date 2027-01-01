@@ -1,5 +1,5 @@
 import { isPerson, PEOPLE } from '@/lib/people';
-import { bearerKey, isJournalKey } from '@/lib/session';
+import { bearerKey, isJournalKey, personForKey } from '@/lib/session';
 import { getDays, getJournal, saveJournal } from '@/lib/store';
 import { isDate } from '@/lib/totals';
 
@@ -21,10 +21,14 @@ export async function GET(request: Request) {
   return Response.json({ date, people: Object.fromEntries(people) });
 }
 
+/** The journal key can save anyone's entry. An upload key can only save its owner's. */
 export async function PUT(request: Request) {
-  if (!isJournalKey(bearerKey(request))) return refuse(401, 'Wrong journal key.');
+  const key = bearerKey(request);
+  const owner = personForKey(key);
+  if (!owner && !isJournalKey(key)) return refuse(401, 'Wrong key.');
   const { person, date, entry } = (await request.json().catch(() => null)) ?? {};
   if (typeof person !== 'string' || !isPerson(person)) return refuse(400, 'Unknown person.');
+  if (owner && owner !== person) return refuse(403, `This key can only write to ${owner}'s page.`);
   if (!isDate(date)) return refuse(400, 'Not a valid date.');
   if (typeof entry !== 'string' || !entry.trim() || entry.length > MAX_ENTRY) {
     return refuse(400, `An entry needs 1 to ${MAX_ENTRY} characters.`);

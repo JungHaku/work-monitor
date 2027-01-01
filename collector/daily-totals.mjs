@@ -186,7 +186,7 @@ async function readDay({ start, end }) {
   return { windowEvents: windowEvents.flat(), tabLogs };
 }
 
-function formatDuration(seconds) {
+export function formatDuration(seconds) {
   if (seconds < 60) return `${seconds}s`;
   const minutes = Math.round(seconds / 60);
   return minutes < 60 ? `${minutes}m` : `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
@@ -235,6 +235,7 @@ async function upload(totals) {
     body: JSON.stringify(totals),
   });
   if (!response.ok) throw new Error(`The webapp refused the upload (${response.status}).`);
+  return response.json();
 }
 
 // A day's file is final once it was saved after the day ended. It's only saved
@@ -257,17 +258,35 @@ async function uploadRecent(today, startOfDay) {
   }
 }
 
+// Same day boundary as ActivityWatch's own dashboard, so the numbers can be compared.
+async function readStartOfDay() {
+  const { startOfDay = '04:00' } = await request('/settings');
+  return startOfDay;
+}
+
+export function loadConfig() {
+  if (existsSync(CONFIG_FILE)) process.loadEnvFile(CONFIG_FILE);
+}
+
+/** Sends today's totals. Returns them and whose page they went to, or null if nothing was recorded. */
+export async function uploadToday() {
+  const startOfDay = await readStartOfDay();
+  const totals = await totalsFor(currentDate(new Date(), startOfDay), startOfDay);
+  if (totals.activeSeconds === 0) return null;
+  const { person } = await upload(totals);
+  return { person, totals };
+}
+
 async function main() {
   const { values, positionals } = parseArgs({
     options: { upload: { type: 'boolean' } },
     allowPositionals: true,
   });
-  // Same day boundary as ActivityWatch's own dashboard, so the numbers can be compared.
-  const { startOfDay = '04:00' } = await request('/settings');
+  const startOfDay = await readStartOfDay();
   const today = currentDate(new Date(), startOfDay);
 
   if (values.upload) {
-    if (existsSync(CONFIG_FILE)) process.loadEnvFile(CONFIG_FILE);
+    loadConfig();
     await uploadRecent(today, startOfDay);
     return;
   }

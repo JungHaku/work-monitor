@@ -1,6 +1,7 @@
 #!/bin/sh
-# Sends this Mac's totals to the webapp every 15 minutes, at low priority.
-# Run it again after updating the script or .env.collector.
+# Sends this Mac's totals to the webapp every 15 minutes, at low priority, and
+# installs the Summarize Today app that the webapp's button opens.
+# Run it again after updating the scripts or .env.collector.
 #
 #   sh collector/install-mac.sh            turn it on
 #   sh collector/install-mac.sh --remove   turn it off
@@ -15,11 +16,13 @@ SERVICE="gui/$(id -u)/$LABEL"
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
 COPY="$HOME/Library/Application Support/work-monitor"
 LOG="$HOME/Library/Logs/work-monitor.log"
+APP="$HOME/Applications/Summarize Today.app"
 
 launchctl bootout "$SERVICE" 2>/dev/null || true
 if [ "${1:-}" = --remove ]; then
   rm -f "$PLIST"
-  echo "Automatic uploads are off."
+  rm -rf "$APP"
+  echo "Automatic uploads are off, and the Summarize Today app is removed."
   exit 0
 fi
 
@@ -27,8 +30,8 @@ cd "$(dirname "$0")/.."
 [ -f .env.collector ] || { echo "Create .env.collector first. The README shows how."; exit 1; }
 NODE=$(command -v node) || { echo "Install Node.js first."; exit 1; }
 
-mkdir -p "$COPY/collector" "$HOME/Library/LaunchAgents"
-cp collector/daily-totals.mjs "$COPY/collector/"
+mkdir -p "$COPY/collector" "$HOME/Library/LaunchAgents" "$HOME/Applications"
+cp collector/daily-totals.mjs collector/summarize.mjs "$COPY/collector/"
 cp .env.collector "$COPY/"
 
 cat > "$PLIST" <<PLIST
@@ -61,3 +64,27 @@ for attempt in 1 2 3 4 5; do
   sleep 1
 done
 echo "Automatic uploads are on, every 15 minutes. Log: $LOG"
+
+# Apps don't get the Terminal's search path, so list where Node and Claude can be.
+CLAUDE=$(command -v claude || true)
+cat > "$COPY/summarize.sh" <<RUNNER
+export PATH="$(dirname "$NODE"):${CLAUDE:+$(dirname "$CLAUDE"):}$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+cd "$COPY"
+exec node collector/summarize.mjs "\$@"
+RUNNER
+
+rm -rf "$APP"
+osacompile -o "$APP" collector/summarize.applescript
+INFO="$APP/Contents/Info.plist"
+plutil -replace CFBundleIdentifier -string work-monitor.summarize "$INFO"
+plutil -replace LSUIElement -bool true "$INFO"
+plutil -replace CFBundleURLTypes -json '[{"CFBundleURLName":"work-monitor","CFBundleURLSchemes":["work-monitor"]}]' "$INFO"
+codesign --force --sign - "$APP" 2>/dev/null
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$APP"
+echo "The Summarize Today app is in $HOME/Applications."
+
+if [ -z "$CLAUDE" ]; then
+  echo "To use it, install Claude Code (https://claude.com/claude-code), then run: claude auth login"
+elif ! claude auth status >/dev/null 2>&1; then
+  echo "To use it, sign in with your Claude subscription: claude auth login"
+fi

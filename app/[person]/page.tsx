@@ -7,6 +7,7 @@ import { isPerson, PEOPLE, type Person } from '@/lib/people';
 import { getDays, getJournal, listDates } from '@/lib/store';
 import type { Item, Totals } from '@/lib/totals';
 import { signOut } from '../actions';
+import { SummarizeButton } from './summarize-button';
 
 const RECENT_DAYS = 14;
 const TOP_ITEMS = 10;
@@ -80,7 +81,10 @@ async function Day({ person, date, dates }: { person: Person; date: string; date
       </p>
 
       <section className="journal">
-        <h3>Journal</h3>
+        <div className="journal-heading">
+          <h3>Journal</h3>
+          {date === latest && <SummarizeButton key={person} person={person} entry={journal} />}
+        </div>
         {journal ? (
           journal.split(/\n{2,}/).map((paragraph, i) => <p key={i}>{paragraph}</p>)
         ) : (

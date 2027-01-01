@@ -23,5 +23,5 @@ export async function PUT(request: Request) {
   if (!totals) return refuse(400, 'Not a valid day of totals.');
 
   await saveDay(person, totals);
-  return Response.json({ saved: totals.date });
+  return Response.json({ saved: totals.date, person });
 }
