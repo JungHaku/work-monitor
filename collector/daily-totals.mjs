@@ -14,9 +14,10 @@ import { mkdir, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
+import { sendToWebapp } from './webapp.mjs';
 
 const API = `${process.env.ACTIVITYWATCH_URL ?? 'http://127.0.0.1:5600'}/api/0`;
-const DATA_DIR = join(import.meta.dirname, '..', 'data');
+export const DATA_DIR = join(import.meta.dirname, '..', 'data');
 const CONFIG_FILE = join(import.meta.dirname, '..', '.env.collector');
 const CATCH_UP_DAYS = 7;
 const LONGEST_PAUSE = 5 * 60_000; // a longer one ends an active stretch
@@ -162,6 +163,9 @@ export function summarize({ windowEvents, tabLogs, start, end }) {
   };
 }
 
+/** ActivityWatch is closed or has stopped recording. */
+export class NotRecordingError extends Error {}
+
 async function request(path, body) {
   let response;
   try {
@@ -171,7 +175,7 @@ async function request(path, body) {
       body: body && JSON.stringify(body),
     });
   } catch (cause) {
-    throw new Error("Can't reach ActivityWatch. Open the app, then try again.", { cause });
+    throw new NotRecordingError("Can't reach ActivityWatch. Open the app, then try again.", { cause });
   }
   if (!response.ok) {
     throw new Error(`ActivityWatch returned an error (${response.status}) for ${path}`);
@@ -260,36 +264,11 @@ async function save(totals) {
   await writeFile(fileFor(totals.date), `${JSON.stringify(totals, null, 2)}\n`);
 }
 
-async function upload(totals) {
-  const { WORK_MONITOR_URL: site, WORK_MONITOR_KEY: key } = process.env;
-  if (!site || !key) throw new Error('Set WORK_MONITOR_URL and WORK_MONITOR_KEY in .env.collector first.');
-  const response = await fetch(new URL('/api/days', site), {
-    method: 'PUT',
-    headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify(totals),
-  });
-  if (!response.ok) throw new Error(`The webapp refused the upload (${response.status}).`);
-  return response.json();
-}
-
 // A day's file is final once it was saved after the day ended. It's only saved
 // after its upload worked, so days missed while offline are sent next time.
 async function isFinal(date, startOfDay) {
   const saved = await stat(fileFor(date)).catch(() => null);
   return saved !== null && saved.mtime >= dayRange(date, startOfDay).end;
-}
-
-async function uploadRecent(today, startOfDay) {
-  const dates = Array.from({ length: CATCH_UP_DAYS + 1 }, (_, back) => shiftDate(today, -back));
-  for (const date of dates.reverse()) {
-    if (date !== today && (await isFinal(date, startOfDay))) continue;
-    const totals = await totalsFor(date, startOfDay);
-    if (totals.activeSeconds > 0) {
-      await upload(totals);
-      console.log(`Uploaded ${date}: ${formatDuration(totals.activeSeconds)} active`);
-    }
-    await save(totals);
-  }
 }
 
 // Same day boundary as ActivityWatch's own dashboard, so the numbers can be compared.
@@ -302,13 +281,30 @@ export function loadConfig() {
   if (existsSync(CONFIG_FILE)) process.loadEnvFile(CONFIG_FILE);
 }
 
-/** Sends today's totals. Returns them and whose page they went to, or null if nothing was recorded. */
-export async function uploadToday() {
+/**
+ * Sends today and any of the last 7 days not sent since they ended. Returns
+ * what was sent as [{ person, totals }], and today's on its own (null if empty).
+ */
+export async function uploadRecent() {
   const startOfDay = await readStartOfDay();
-  const totals = await totalsFor(currentDate(new Date(), startOfDay), startOfDay);
-  if (totals.activeSeconds === 0) return null;
-  const { person } = await upload(totals);
-  return { person, totals };
+  const today = currentDate(new Date(), startOfDay);
+  const dates = Array.from({ length: CATCH_UP_DAYS + 1 }, (_, back) => shiftDate(today, -back));
+  const uploaded = [];
+  for (const date of dates.reverse()) {
+    if (date !== today && (await isFinal(date, startOfDay))) continue;
+    const totals = await totalsFor(date, startOfDay);
+    if (totals.activeSeconds > 0) uploaded.push({ person: (await sendToWebapp('/api/days', totals)).person, totals });
+    await save(totals);
+  }
+  return { uploaded, today: uploaded.find(({ totals }) => totals.date === today) ?? null };
+}
+
+/** True if both of ActivityWatch's watchers wrote something in the last 10 minutes. */
+export async function isRecording(now = Date.now()) {
+  const buckets = Object.values(await request('/buckets/'));
+  return ['currentwindow', 'afkstatus'].every((type) =>
+    buckets.some((bucket) => bucket.type === type && now - Date.parse(bucket.last_updated) < 10 * 60_000),
+  );
 }
 
 async function main() {
@@ -316,15 +312,17 @@ async function main() {
     options: { upload: { type: 'boolean' } },
     allowPositionals: true,
   });
-  const startOfDay = await readStartOfDay();
-  const today = currentDate(new Date(), startOfDay);
-
   if (values.upload) {
     loadConfig();
-    await uploadRecent(today, startOfDay);
+    const { uploaded } = await uploadRecent();
+    for (const { totals } of uploaded) {
+      console.log(`Uploaded ${totals.date}: ${formatDuration(totals.activeSeconds)} active`);
+    }
     return;
   }
 
+  const startOfDay = await readStartOfDay();
+  const today = currentDate(new Date(), startOfDay);
   const date = positionals[0] ?? today;
   if (!isRealDate(date)) throw new Error(`"${date}" isn't a date like 2026-12-31.`);
   const totals = await totalsFor(date, startOfDay);

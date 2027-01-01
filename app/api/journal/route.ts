@@ -1,6 +1,6 @@
 import { isPerson, PEOPLE } from '@/lib/people';
 import { bearerKey, isJournalKey, personForKey } from '@/lib/session';
-import { getDays, getJournal, saveJournal } from '@/lib/store';
+import { getDays, getEntry, saveEntry } from '@/lib/store';
 import { isDate } from '@/lib/totals';
 
 const MAX_ENTRY = 5000;
@@ -14,7 +14,7 @@ export async function GET(request: Request) {
 
   const people = await Promise.all(
     PEOPLE.map(async (person) => {
-      const [[day], entry] = await Promise.all([getDays(person, [date]), getJournal(person, date)]);
+      const [[day], entry] = await Promise.all([getDays(person, [date]), getEntry(person, date)]);
       // The journal is about what the time went to, so it isn't told when someone was active.
       const totals = day && { ...day, timeline: undefined };
       return [person, { totals, entry }] as const;
@@ -38,6 +38,7 @@ export async function PUT(request: Request) {
   const [totals] = await getDays(person, [date]);
   if (!totals) return refuse(404, `${person} has no totals for ${date}.`);
 
-  await saveJournal(person, date, entry.trim());
+  // Upload keys summarize a day that's still going. The journal key finishes it.
+  await saveEntry(person, date, { text: entry.trim(), at: Date.now(), isFinal: !owner });
   return Response.json({ saved: `${person} ${date}` });
 }

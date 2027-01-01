@@ -10,12 +10,13 @@ const SETUP = 'https://github.com/JungHaku/work-monitor#summarize-today';
 /**
  * Opens the Summarize Today app on this computer, which has Claude write the
  * entry with its owner's own subscription. The page then checks for the new entry.
+ * Entries also update by themselves; this is for not waiting.
  */
-export function SummarizeButton({ person, entry }: { person: string; entry: string | null }) {
+export function SummarizeButton({ person, savedAt }: { person: string; savedAt: number | null }) {
   const router = useRouter();
-  const [pressed, setPressed] = useState<{ entry: string | null } | null>(null);
+  const [pressed, setPressed] = useState<{ savedAt: number | null } | null>(null);
   const [gaveUp, setGaveUp] = useState(false);
-  const isDone = pressed !== null && pressed.entry !== entry;
+  const isDone = pressed !== null && pressed.savedAt !== savedAt;
   const isWaiting = pressed !== null && !isDone && !gaveUp;
 
   useEffect(() => {
@@ -29,7 +30,7 @@ export function SummarizeButton({ person, entry }: { person: string; entry: stri
   }, [isWaiting, router]);
 
   function press() {
-    setPressed({ entry });
+    setPressed({ savedAt });
     setGaveUp(false);
     window.location.href = `work-monitor://summarize?person=${person}`;
   }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { buildEntry, describeTotals, openingSentence } from './summarize.mjs';
+import { buildEntry, describeTotals, openingSentence } from './claude.mjs';
 
 const totals = {
   activeSeconds: 2000,
@@ -26,6 +26,11 @@ test('an entry is the first sentence plus two paragraphs', () => {
     buildEntry(totals, 'Chrome came to 2m.\n\nMost site time was on vercel.com, 39s.\n'),
     '33m active so far today, 87% of it in Claude. Chrome came to 2m.\n\nMost site time was on vercel.com, 39s.',
   );
+});
+
+test('a finished day is not described as "so far"', () => {
+  assert.equal(openingSentence(totals, true), '33m active, 87% of it in Claude.');
+  assert.match(buildEntry(totals, 'Chrome came to 2m.\n\nNo sites.', true), /^33m active, 87%/);
 });
 
 test('a wrong format or a made-up time is refused', () => {

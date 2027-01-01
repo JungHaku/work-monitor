@@ -2,11 +2,11 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { requireSession } from '@/lib/auth';
-import { formatDate, formatDuration, shiftDate } from '@/lib/format';
-import { isPerson, PEOPLE, type Person } from '@/lib/people';
-import { getDays, getJournal, listDates } from '@/lib/store';
+import { formatAgo, formatDate, formatDuration, shiftDate } from '@/lib/format';
+import { isPerson, type Person } from '@/lib/people';
+import { getDays, getEntry, getHealth, listDates } from '@/lib/store';
 import type { Item, Totals } from '@/lib/totals';
-import { signOut } from '../actions';
+import { Header } from '../header';
 import { SummarizeButton } from './summarize-button';
 import { TimelineSection } from './timeline';
 
@@ -29,20 +29,7 @@ export default async function PersonPage({ params, searchParams }: PageProps<'/[
 
   return (
     <>
-      <header>
-        <nav aria-label="People">
-          {PEOPLE.map((name) => (
-            <Link key={name} href={`/${name}`} aria-current={name === person ? 'page' : undefined}>
-              {name} logs
-            </Link>
-          ))}
-        </nav>
-        <form action={signOut}>
-          <button type="submit" className="quiet">
-            Sign out
-          </button>
-        </form>
-      </header>
+      <Header current={person} />
       <main>
         <h1 className="visually-hidden">{person} logs</h1>
         {date ? <Day person={person} date={date} dates={dates} /> : <NothingYet person={person} />}
@@ -65,7 +52,7 @@ async function Day({ person, date, dates }: { person: Person; date: string; date
   // Show the latest two weeks, or the two weeks up to an older day.
   const last = date > shiftDate(latest, -RECENT_DAYS) ? latest : date;
   const recent = Array.from({ length: RECENT_DAYS }, (_, i) => shiftDate(last, i - RECENT_DAYS + 1));
-  const [days, journal] = await Promise.all([getDays(person, recent), getJournal(person, date)]);
+  const [days, entry, health] = await Promise.all([getDays(person, recent), getEntry(person, date), getHealth()]);
   const totals = days[recent.indexOf(date)];
   if (!totals) notFound();
 
@@ -80,14 +67,16 @@ async function Day({ person, date, dates }: { person: Person; date: string; date
       <p className="hero">
         {formatDuration(totals.activeSeconds)} <span>active</span>
       </p>
+      {date === latest && health[person] && <p className="muted">Updated {formatAgo(health[person].at)}</p>}
 
       <section className="journal">
         <div className="journal-heading">
           <h3>Journal</h3>
-          {date === latest && <SummarizeButton key={person} person={person} entry={journal} />}
+          {entry && !entry.isFinal && <p>Written {formatAgo(entry.at)}</p>}
+          {date === latest && <SummarizeButton key={person} person={person} savedAt={entry?.at ?? null} />}
         </div>
-        {journal ? (
-          journal.split(/\n{2,}/).map((paragraph, i) => <p key={i}>{paragraph}</p>)
+        {entry ? (
+          entry.text.split(/\n{2,}/).map((paragraph, i) => <p key={i}>{paragraph}</p>)
         ) : (
           <p className="muted">No entry for this day yet.</p>
         )}

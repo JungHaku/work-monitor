@@ -26,3 +26,12 @@ export function minutesInto(dayStart: string, clock: string): number {
   const minutes = (text: string) => Number(text.slice(0, 2)) * 60 + Number(text.slice(3));
   return (minutes(clock) - minutes(dayStart) + 24 * 60) % (24 * 60);
 }
+
+/** "just now", "12 minutes ago", "3 hours ago" or "2 days ago". */
+export function formatAgo(time: number, now = Date.now()): string {
+  const minutes = Math.floor((now - time) / 60_000);
+  if (minutes < 1) return 'just now';
+  const [amount, unit] =
+    minutes < 60 ? [minutes, 'minute'] : minutes < 48 * 60 ? [Math.floor(minutes / 60), 'hour'] : [Math.floor(minutes / 1440), 'day'];
+  return `${amount} ${unit}${amount === 1 ? '' : 's'} ago`;
+}

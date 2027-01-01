@@ -2,14 +2,14 @@
 
 A tool that logs our own computer use so we can keep track of our work and productivity.
 
-Status: the daily totals script, the webapp, the journal and the "Summarize today" button work on a Mac. Windows isn't tested yet.
+Status: everything works on a Mac. On Windows, automatic uploads aren't built yet and the rest isn't tested.
 
 ## Set up your computer
 
 1. Install [ActivityWatch](https://activitywatch.net/downloads/). It does the recording, and its data stays on your computer.
    - Mac: pick the `.dmg` for your chip (Apple menu > About This Mac). Open it once, then allow it under System Settings > Privacy & Security > Accessibility.
    - Windows: pick the setup `.exe`. Windows may warn you because the installer isn't signed. Only continue if you got it from the link above.
-2. Click the ActivityWatch icon in the menu bar or taskbar and turn on "Start at login". Leave sync off.
+2. On Windows, click the ActivityWatch icon in the taskbar and turn on "Start at login". On a Mac, the installer below takes care of it. Leave sync off.
 3. Install [Node.js](https://nodejs.org/) 24 or newer.
 4. Download this repo:
 
@@ -37,7 +37,7 @@ Add a date for a past day, such as `node collector/daily-totals.mjs 2026-12-31`.
 
 ## Webapp
 
-Two pages, "haku logs" and "sohei logs", behind one shared password. Each shows a day's journal entry, active time, when that person was active, apps and sites, plus the last 14 days. Both people see both pages.
+Two pages, "haku logs" and "sohei logs", plus a Status page, behind one shared password. Each person's page shows a day's journal entry, active time, when that person was active, apps and sites, plus the last 14 days. Both people see both pages.
 
 To run it on your own computer, copy `.env.example` to `.env.local`, fill it in, then:
 
@@ -57,44 +57,45 @@ WORK_MONITOR_URL=https://the-webapp-address
 WORK_MONITOR_KEY=your-upload-key
 ```
 
-Then run `node collector/daily-totals.mjs --upload`. It sends today's totals, plus any of the last 7 days that weren't sent after they ended. Each key can only write to its owner's page.
+Each key can only write to its owner's page.
 
-To do this every 15 minutes on a Mac, at low priority:
+On a Mac, this turns on everything that happens by itself:
 
 ```bash
 sh collector/install-mac.sh
 ```
 
-This also installs the app for the "Summarize today" button below. Run it again after updating the scripts. Add `--remove` to turn both off.
+Run it again after updating the scripts. Add `--remove` to turn it all off.
 
-## Summarize today
+On Windows, automatic uploads aren't built yet. Send totals by hand with `node collector/daily-totals.mjs --upload`.
 
-The "Summarize today" button on your page sends your latest totals, then has Claude write today's entry from them. Claude runs on your own computer with your own Claude subscription. It only gets app names, site names and time.
+## What happens by itself
 
-On a Mac:
+- ActivityWatch starts when you log in. If you quit it, it stays closed until you open it or log in again, so quitting it is how you pause tracking.
+- Every 5 minutes, your computer sends its latest totals, plus any of the last 7 days that weren't sent after they ended.
+- While you're active, Claude rewrites today's summary about every half hour, after at least 10 new active minutes.
+- From 10am California time, Claude writes the finished entry for the day before on both pages. This runs on the one computer that has `.env.journal`.
+- Open pages refresh themselves every minute.
 
-1. Set up uploading, above, including `sh collector/install-mac.sh`.
-2. Install [Claude Code](https://claude.com/claude-code), then sign in with your Claude subscription:
+If a computer is asleep or offline, it catches up when it's back.
+
+Claude runs on each person's own computer with their own Claude subscription. It only gets the time per app and site. To turn it on, install [Claude Code](https://claude.com/claude-code), then sign in:
 
 ```bash
 claude auth login
 ```
 
-3. Press the button on your page. The first time, your browser asks to open Summarize Today. Allow it.
+Until you do, everything except the summaries still works.
 
-You can also open Summarize Today from Spotlight, or drag it to the Dock from the Applications folder inside your home folder.
+## Status page
 
-On Windows the button doesn't work yet. After the same sign-in, run this instead (not tested on Windows yet):
+Shows whether each computer is sending, recording and able to write summaries, and how to fix what isn't. For this, each computer also sends whether ActivityWatch is recording, whether it starts at login, and whether Claude is signed in.
 
-```bash
-node collector/summarize.mjs
-```
+## Summarize today
 
-The button only works on the computer that page belongs to.
+The "Summarize today" button is for when you don't want to wait for the next automatic summary. It works on a Mac, on the computer that page belongs to. The first time, your browser asks to open Summarize Today. Allow it.
 
-## Journal
-
-Every day at 10am California time, Claude writes an entry for the day before on each page. It replaces anything "Summarize today" wrote for that day. It only sees the time per app and site. `journal/journal.mjs` is how it reads them and saves the entries.
+You can also open Summarize Today from Spotlight. On Windows, run `node collector/summarize.mjs` instead (not tested there yet).
 
 ## Tests
 
