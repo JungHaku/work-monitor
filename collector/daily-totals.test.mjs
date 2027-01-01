@@ -36,7 +36,7 @@ test('never lets window titles or full addresses through', () => {
   );
   assert.deepEqual(totals.sites.map((site) => site.name), ['example.com', 'mail.test']);
   assert.doesNotMatch(JSON.stringify(totals), /SECRET/);
-  assert.deepEqual(Object.keys(totals), ['activeSeconds', 'apps', 'sites']);
+  assert.deepEqual(Object.keys(totals), ['activeSeconds', 'apps', 'sites', 'timeline']);
 });
 
 test('counts private windows as browser time without naming the site', () => {
@@ -90,6 +90,23 @@ test('ignores the lock screen and anything outside the day', () => {
     at(24 * 60 - 1, 120, { app: 'Terminal', title: '' }),
   ]);
   assert.deepEqual(totals.apps, [{ name: 'Terminal', seconds: 90 }]);
+});
+
+test('splits active time into stretches at pauses of 5 minutes', () => {
+  const { timeline } = totalsFor([
+    at(600, 20, { app: 'Finder', title: '' }), // too short to show
+    at(64, 120, { app: 'Code.exe', title: 'SECRET' }),
+    at(60, 60, { app: 'Terminal', title: '' }),
+    at(71, 60, { app: 'Terminal', title: '' }),
+    at(66, 600, { app: 'loginwindow', title: '' }),
+  ]);
+  assert.deepEqual(timeline, {
+    dayStart: '04:00',
+    stretches: [
+      { start: '05:00', end: '05:06', seconds: 180, app: 'Code', appSeconds: 120 },
+      { start: '05:11', end: '05:12', seconds: 60, app: 'Terminal', appSeconds: 60 },
+    ],
+  });
 });
 
 test('names only real websites', () => {

@@ -30,14 +30,14 @@ node collector/daily-totals.mjs
 Add a date for a past day, such as `node collector/daily-totals.mjs 2026-12-31`.
 
 - Today's totals are saved to `data/<date>.json` on your own computer. Nothing is uploaded unless you add `--upload`.
-- Only app names, website names and time are saved, never window titles or full addresses. Sites in private windows aren't named.
+- Only app names, website names, time, and when you were active are saved, never window titles or full addresses. Sites in private windows aren't named.
 - A day runs from 4am to 4am, like ActivityWatch's own dashboard, so late nights count toward the day before.
 - Idle time and the lock screen aren't counted.
 - On a Mac, Chrome websites work right away. If sites are missing, add ActivityWatch's [browser extension](https://docs.activitywatch.net/en/latest/getting-started.html).
 
 ## Webapp
 
-Two pages, "haku logs" and "sohei logs", behind one shared password. Each shows a day's journal entry, active time, apps and sites, plus the last 14 days.
+Two pages, "haku logs" and "sohei logs", behind one shared password. Each shows a day's journal entry, active time, when that person was active, apps and sites, plus the last 14 days. Both people see both pages.
 
 To run it on your own computer, copy `.env.example` to `.env.local`, fill it in, then:
 
@@ -94,7 +94,7 @@ The button only works on the computer that page belongs to.
 
 ## Journal
 
-Every day at 10am California time, Claude writes an entry for the day before on each page. It replaces anything "Summarize today" wrote for that day. It only sees the daily totals. `journal/journal.mjs` is how it reads them and saves the entries.
+Every day at 10am California time, Claude writes an entry for the day before on each page. It replaces anything "Summarize today" wrote for that day. It only sees the time per app and site. `journal/journal.mjs` is how it reads them and saves the entries.
 
 ## Tests
 
@@ -104,6 +104,6 @@ npm test
 
 ## Ground rules
 
-- The full logs stay on each person's own computer. Only the daily totals are uploaded.
+- The full logs stay on each person's own computer. Only the daily totals and the times of active stretches are uploaded.
 - Never commit logs or totals. This repo is public, and logs can contain private messages and browsing history. `.gitignore` already skips the usual log and data files.
 - Keep API keys in `.env`, which is also ignored.

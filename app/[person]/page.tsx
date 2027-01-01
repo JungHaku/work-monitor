@@ -8,6 +8,7 @@ import { getDays, getJournal, listDates } from '@/lib/store';
 import type { Item, Totals } from '@/lib/totals';
 import { signOut } from '../actions';
 import { SummarizeButton } from './summarize-button';
+import { TimelineSection } from './timeline';
 
 const RECENT_DAYS = 14;
 const TOP_ITEMS = 10;
@@ -91,6 +92,8 @@ async function Day({ person, date, dates }: { person: Person; date: string; date
           <p className="muted">No entry for this day yet.</p>
         )}
       </section>
+
+      {totals.timeline && <TimelineSection person={person} timeline={totals.timeline} />}
 
       <div className="lists">
         <BarList title="Apps" items={totals.apps} total={totals.activeSeconds} empty="No apps recorded." />

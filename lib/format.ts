@@ -14,3 +14,15 @@ export function shiftDate(date: string, days: number): string {
   shifted.setUTCDate(shifted.getUTCDate() + days);
   return shifted.toISOString().slice(0, 10);
 }
+
+/** "13:49" becomes "1:49 PM", with a space that never wraps. */
+export function formatClock(clock: string): string {
+  const [hour, minute] = clock.split(':');
+  return `${Number(hour) % 12 || 12}:${minute}\u00a0${Number(hour) < 12 ? 'AM' : 'PM'}`;
+}
+
+/** Minutes from the start of the day to a clock time, past midnight if needed. */
+export function minutesInto(dayStart: string, clock: string): number {
+  const minutes = (text: string) => Number(text.slice(0, 2)) * 60 + Number(text.slice(3));
+  return (minutes(clock) - minutes(dayStart) + 24 * 60) % (24 * 60);
+}

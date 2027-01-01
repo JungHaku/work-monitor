@@ -6,7 +6,8 @@
 //
 // Saves data/<date>.json, which git ignores. Nothing is uploaded without --upload.
 // ActivityWatch returns window titles and full web addresses with every event.
-// Only app names, site names and seconds may leave summarize().
+// Only app names, site names, seconds and the clock times of active stretches
+// may leave summarize().
 
 import { existsSync } from 'node:fs';
 import { mkdir, stat, writeFile } from 'node:fs/promises';
@@ -18,6 +19,8 @@ const API = `${process.env.ACTIVITYWATCH_URL ?? 'http://127.0.0.1:5600'}/api/0`;
 const DATA_DIR = join(import.meta.dirname, '..', 'data');
 const CONFIG_FILE = join(import.meta.dirname, '..', '.env.collector');
 const CATCH_UP_DAYS = 7;
+const LONGEST_PAUSE = 5 * 60_000; // a longer one ends an active stretch
+const SHORTEST_STRETCH = 30; // seconds
 const LOCK_SCREENS = new Set(['loginwindow', 'ScreenSaverEngine', 'LockApp']);
 // Browsers that run Chrome's extension, so their tabs are logged as "chrome".
 const CHROME_FORKS = /^(chromium|arc|dia|vivaldi|opera|thorium|helium)\b/i;
@@ -75,6 +78,34 @@ function toSortedList(totals) {
     .sort((a, b) => b.seconds - a.seconds || a.name.localeCompare(b.name));
 }
 
+/** Local time to the minute, such as "13:49". */
+function clock(time) {
+  const date = new Date(time);
+  return [date.getHours(), date.getMinutes()].map((n) => String(n).padStart(2, '0')).join(':');
+}
+
+/** Joins focused time with short pauses into stretches, each with its most used app. */
+function toStretches(focused) {
+  const stretches = [];
+  for (const { app, from, to } of focused.toSorted((a, b) => a.from - b.from)) {
+    let stretch = stretches.at(-1);
+    if (!stretch || from - stretch.to >= LONGEST_PAUSE) {
+      stretch = { from, to, seconds: 0, apps: new Map() };
+      stretches.push(stretch);
+    }
+    const seconds = (to - from) / 1000;
+    stretch.to = Math.max(stretch.to, to);
+    stretch.seconds += seconds;
+    stretch.apps.set(app, (stretch.apps.get(app) ?? 0) + seconds);
+  }
+  return stretches
+    .filter(({ seconds }) => seconds >= SHORTEST_STRETCH)
+    .map(({ from, to, seconds, apps }) => {
+      const [top] = toSortedList(apps);
+      return { start: clock(from), end: clock(to), seconds: Math.round(seconds), app: top.name, appSeconds: top.seconds };
+    });
+}
+
 /**
  * windowEvents: focused windows, with idle time already removed.
  * tabLogs: [{ browser, events }] from the browser extension, if installed.
@@ -90,6 +121,7 @@ export function summarize({ windowEvents, tabLogs, start, end }) {
   }));
   const apps = new Map();
   const sites = new Map();
+  const focused = [];
   const add = (totals, name, seconds) => totals.set(name, (totals.get(name) ?? 0) + seconds);
   let activeSeconds = 0;
 
@@ -102,6 +134,7 @@ export function summarize({ windowEvents, tabLogs, start, end }) {
     const seconds = (focus.to - focus.from) / 1000;
     activeSeconds += seconds;
     add(apps, app, seconds);
+    focused.push({ app, ...focus });
 
     // Private windows count as browser time, but their sites are never named.
     if (event.data.incognito) continue;
@@ -125,6 +158,7 @@ export function summarize({ windowEvents, tabLogs, start, end }) {
     activeSeconds: Math.round(activeSeconds),
     apps: toSortedList(apps),
     sites: toSortedList(sites),
+    timeline: { dayStart: clock(day.from), stretches: toStretches(focused) },
   };
 }
 

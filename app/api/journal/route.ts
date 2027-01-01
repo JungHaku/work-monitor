@@ -14,7 +14,9 @@ export async function GET(request: Request) {
 
   const people = await Promise.all(
     PEOPLE.map(async (person) => {
-      const [[totals], entry] = await Promise.all([getDays(person, [date]), getJournal(person, date)]);
+      const [[day], entry] = await Promise.all([getDays(person, [date]), getJournal(person, date)]);
+      // The journal is about what the time went to, so it isn't told when someone was active.
+      const totals = day && { ...day, timeline: undefined };
       return [person, { totals, entry }] as const;
     }),
   );
